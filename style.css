@@ -153,3 +153,10 @@ code { background: var(--accent-weak); padding: 0 .3em; border-radius: 4px; font
 
 #toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 99px; font-size: .9rem; opacity: 0; transition: .2s; pointer-events: none; z-index: 60; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 使うアプリのリンク */
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.link-chip { display: inline-flex; align-items: center; gap: 2px; background: var(--accent-weak); color: var(--accent); border-radius: 99px; padding: 1px 10px; font-size: .8rem; text-decoration: none; font-weight: 600; word-break: normal; }
+.link-chip:hover { text-decoration: underline; }
+.hero .link-chip { background: rgba(255,255,255,.18); color: #fff; }
+.next .links { margin: 2px 0 4px 1.3em; }

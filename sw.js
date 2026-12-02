@@ -1,6 +1,6 @@
 // 転職ロードマップ service worker
 // アプリ本体はネット優先・オフライン時はキャッシュ。GitHub API などの外部通信はキャッシュしない。
-const CACHE = 'tenshoku-v1';
+const CACHE = 'tenshoku-v2';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {

@@ -285,6 +285,21 @@ function daysUntil(dateStr) {
   const t = new Date(dateStr + 'T00:00:00'); const n = new Date(todayStr() + 'T00:00:00');
   return Math.round((t - n) / 86400000);
 }
+// 「名前 | URL」の行 ⇔ [{title, url}]
+const shortUrl = (u) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+const linksToText = (links) => (links || []).map((l) => l.title && l.title !== l.url && l.title !== shortUrl(l.url) ? `${l.title} | ${l.url}` : l.url).join('\n');
+function textToLinks(text) {
+  return String(text || '').split('\n').map((s) => s.trim()).filter(Boolean).map((line) => {
+    const m = line.match(/https?:\/\/\S+/); if (!m) return null;
+    const title = line.replace(m[0], '').replace(/[|｜]/g, '').trim();
+    return { title: title || shortUrl(m[0]), url: m[0] };
+  }).filter(Boolean);
+}
+function linkChips(links) {
+  if (!links?.length) return null;
+  return h('div', { class: 'links' }, links.map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener', class: 'link-chip', onclick: (e) => e.stopPropagation() }, '📱 ', l.title || l.url)));
+}
+const LINKS_FIELD = { key: 'linksText', label: '使うアプリ・教材のURL', type: 'textarea', rows: 3, placeholder: '1行に1つ「名前 | URL」\n例：簿記3級 30日 | https://nanashack.github.io/boki3/', hint: 'URLだけでもOK。押すと別タブで開きます。' };
 const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return d ? `${y}年${+m}月${+d}日` : m ? `${y}年${+m}月` : `${y}年`; };
 
 /* ================= views ================= */
@@ -315,7 +330,7 @@ function viewRoadmap() {
     h('div', { class: 'muted small' }, `全体 ${pr.done} / ${pr.total} 項目完了`),
     cur ? h('div', { class: 'next' },
       h('div', { class: 'small' }, '今の時期：', h('b', {}, cur.title)),
-      next.length ? h('ul', {}, next.map((i) => h('li', {}, '▢ ', i.text))) : h('div', { class: 'small' }, 'この時期の項目はすべて完了 🎉')) : null);
+      next.length ? h('ul', {}, next.map((i) => h('li', {}, '▢ ', i.text, linkChips(i.links)))) : h('div', { class: 'small' }, 'この時期の項目はすべて完了 🎉')) : null);
 
   const list = phases.map((p) => {
     const items = liveItems(p); const st = phaseStatus(p); const ppr = progressOf(items);
@@ -328,11 +343,13 @@ function viewRoadmap() {
         h('div', { class: 'phase-pct' }, ppr.total ? `${ppr.done}/${ppr.total}` : '')),
       ppr.total ? bar(ppr.pct) : null,
       p.note ? h('p', { class: 'muted small' }, p.note) : null,
+      linkChips(p.links),
       h('ul', { class: 'items' }, shown.map((i) => h('li', { class: i.done ? 'done' : '' },
         h('input', { type: 'checkbox', checked: !!i.done, 'aria-label': i.text, onchange: (e) => toggleItem(p.id, i.id, e.target.checked) }),
         h('div', { class: 'item-body', onclick: () => editItem(p, i) },
           h('div', {}, i.text),
           i.note ? h('div', { class: 'muted small' }, i.note) : null,
+          linkChips(i.links),
           i.done && i.doneAt ? h('div', { class: 'muted tiny' }, '✓ ' + fmtDate(i.doneAt)) : null)))),
       h('button', { class: 'link-btn', onclick: () => editItem(p, null) }, '＋ 項目を追加'));
   });
@@ -354,19 +371,21 @@ function toggleItem(pid, iid, done) {
 function editItem(p, i) {
   openForm({
     title: i ? '項目を編集' : `「${p.title}」に項目を追加`,
-    value: i || {},
+    value: { ...(i || {}), linksText: linksToText(i?.links) },
     fields: [
       { key: 'text', label: 'やること' },
       { key: 'note', label: 'メモ', type: 'textarea', rows: 3 },
+      LINKS_FIELD,
       ...(i?.done ? [{ key: 'doneAt', label: '完了日', type: 'date' }] : []),
     ],
     onSave: (v) => {
       if (!v.text) { toast('やることを入力してください'); return false; }
+      v.links = textToLinks(v.linksText); delete v.linksText;
       saveRoadmap((r) => {
         const ph = r.phases.find((x) => x.id === p.id); if (!ph) return;
         ph.items ||= [];
         if (i) Object.assign(ph.items.find((x) => x.id === i.id), v, { updatedAt: Date.now() });
-        else ph.items.push({ id: uid('i'), text: v.text, note: v.note, done: false, doneAt: null, updatedAt: Date.now() });
+        else ph.items.push({ id: uid('i'), text: v.text, note: v.note, links: v.links, done: false, doneAt: null, updatedAt: Date.now() });
       });
     },
     onDelete: i ? () => saveRoadmap((r) => {
@@ -378,16 +397,18 @@ function editItem(p, i) {
 function editPhase(p) {
   openForm({
     title: p ? '時期を編集' : '時期を追加',
-    value: p || {},
+    value: { ...(p || {}), linksText: linksToText(p?.links) },
     fields: [
       { key: 'title', label: 'タイトル', placeholder: '例：JavaScriptの土台' },
       { key: 'start', label: '開始（年月）', type: 'month' },
       { key: 'end', label: '終了（年月）', type: 'month' },
       { key: 'period', label: '期間の表示', placeholder: '例：2027年3月〜6月（空欄なら開始〜終了）' },
       { key: 'note', label: 'メモ', type: 'textarea', rows: 3 },
+      { ...LINKS_FIELD, label: 'この時期に使うアプリ・教材のURL' },
     ],
     onSave: (v) => {
       if (!v.title) { toast('タイトルを入力してください'); return false; }
+      v.links = textToLinks(v.linksText); delete v.linksText;
       saveRoadmap((r) => {
         if (p) Object.assign(r.phases.find((x) => x.id === p.id), v, { updatedAt: Date.now() });
         else r.phases.push({ id: uid('p'), ...v, items: [], updatedAt: Date.now() });
